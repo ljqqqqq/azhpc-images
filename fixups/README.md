@@ -109,3 +109,41 @@ then checks the executable and version/commit/ref records. Run GPU and multinode
 smoke/performance validation on VR200 with the existing CUDA/HPC-X/IMEX environment.
 v0.11.0 changes warm-up synchronization and adds tests, so keep the exact tool
 version with performance results when comparing against the private `0.10_v7`.
+
+## CUDA Samples-only in-place refresh
+
+`upgrade_ubuntu2604_vr200_cuda_samples.sh` builds and installs CUDA Samples
+`v13.5` using the VR200 version, source commit and archive SHA256 in `versions.json`.
+It reuses `components/install_cuda_samples.sh`, including the existing Release
+build for architectures `100;110`, flat installation under
+`/usr/local/cuda-13.5/samples/`, and the segmentationTreeThrust PPM data files.
+It updates only the `CUDA_SAMPLES` version and repository commit/ref records.
+The script installs no packages and does not update CUDA Toolkit, NVIDIA driver,
+NCCL, DOCA, HPC-X, nvbandwidth or IMEX. No reboot is required.
+
+The inherited image must already have active CUDA Toolkit 13.5, CMake >= 3.20,
+make, a C++ compiler, wget and tar, plus the dependencies used by the existing
+CUDA Samples build. Internet access is required for the checksum-verified source
+archive and any dependencies fetched by upstream CMake.
+
+For Packer, use:
+
+```text
+REFRESH_MODE=true
+REFRESH_BASE_IMAGE_ID=<previous HPC SIG image version resource ID>
+SKIP_PREREQUISITES=true
+EXTRA_PROVISION_SCRIPT=fixups/upgrade_ubuntu2604_vr200_cuda_samples.sh
+```
+
+For direct use:
+
+```bash
+sudo bash fixups/upgrade_ubuntu2604_vr200_cuda_samples.sh
+```
+
+The script checks the active toolkit and build tools, builds in a temporary
+directory, then verifies the installed deviceQuery, segmentationTreeThrust and
+radixSortThrust executables, PPM files and component records. Download or build
+failure leaves the previously installed samples unchanged; an installation failure
+can leave partially updated samples. Run the existing VR200 GPU validation after
+the refresh to check runtime compatibility.
