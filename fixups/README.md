@@ -147,3 +147,41 @@ radixSortThrust executables, PPM files and component records. Download or build
 failure leaves the previously installed samples unchanged; an installation failure
 can leave partially updated samples. Run the existing VR200 GPU validation after
 the refresh to check runtime compatibility.
+
+## NCCL topology-only in-place refresh
+
+`upgrade_ubuntu2604_vr200_topology.sh` installs `topology/ndv7-topo.xml` and
+the matching NDv7 boot customization. The XML uses the supplied full VR NVL72
+layout: four GPUs, eight 800 Gb/s NICs, 36 NVLinks per GPU and
+`<c2c bw="63423" count="7"/>`. NICs ib0/2/4/6 use rail 0, NICs ib1/3/5/7
+use rail 1, and each consecutive even/odd NIC pair uses plane 0/1/2/3.
+The host-specific `host_hash` is omitted; NCCL supplies the current host identity.
+
+This replaces the dynamic GPU-only C2C override. GPU/NIC PCI addresses, NUMA
+placement and CPU affinity now match the supplied 168-CPU layout. The fixed
+rail/plane values must agree with the runtime network plugin and HCA configuration;
+otherwise NCCL can report `Inconsistent rail/plane` and fail initialization.
+
+For Packer, use:
+
+```text
+REFRESH_MODE=true
+REFRESH_BASE_IMAGE_ID=<previous HPC SIG image version resource ID>
+SKIP_PREREQUISITES=true
+EXTRA_PROVISION_SCRIPT=fixups/upgrade_ubuntu2604_vr200_topology.sh
+```
+
+For direct use:
+
+```bash
+sudo bash fixups/upgrade_ubuntu2604_vr200_topology.sh
+```
+
+The refresh installs `/opt/microsoft/ndv7-topo.xml`, links it at
+`/opt/microsoft/ndv7/topo.xml`, updates the deployed `ndv7.sh` boot script and
+sets `NCCL_TOPO_FILE` in `/etc/nccl.conf`. Other NCCL settings are retained by
+the refresh; the existing boot customization still rewrites `nccl.conf` on boot.
+No packages, services, kernel modules or component versions are changed by
+this entry point. New NCCL processes load the XML; running jobs are unaffected.
+An explicit job-level `NCCL_TOPO_FILE` can select a different file.
+Check runtime topology dumps and repeat IB/NVLink validation after upgrading.
