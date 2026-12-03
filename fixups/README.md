@@ -185,3 +185,39 @@ No packages, services, kernel modules or component versions are changed by
 this entry point. New NCCL processes load the XML; running jobs are unaffected.
 An explicit job-level `NCCL_TOPO_FILE` can select a different file.
 Check runtime topology dumps and repeat IB/NVLink validation after upgrading.
+
+## Ubuntu 26.04 arm64 CVE fix-up (2026-12-03)
+
+`utils/fix_ubuntu2604_cves_20261203.sh` follows the brotli fix-up pattern for the
+supplied scan of VR200 image `2612.01.4975`. It covers 63 unique non-ESM packages
+and uses the highest required version for duplicate pyjwt and bind9 findings.
+Only installed packages below their minimum fixed version are requested for
+upgrade; newer installed versions are retained. The script runs no full system
+upgrade, preserves configuration files and package holds, and disallows package
+removals. APT may update dependencies needed by the requested fixes.
+
+As checked on 2026-12-03, these 63 packages have sufficient public builds in
+Ubuntu's `resolute-security` arm64 index. Ubuntu Pro ESM findings are out of scope:
+`python3-pip` is excluded and its ESM fixes are not checked. The script uses
+existing APT access, does not enable Ubuntu Pro, and exits nonzero if any installed
+listed non-ESM package remains below its minimum. Success covers only these
+non-ESM findings, not the entire scan.
+
+For Packer, use the existing image as the base:
+
+```text
+REFRESH_MODE=true
+REFRESH_BASE_IMAGE_ID=<previous HPC SIG image version resource ID>
+SKIP_PREREQUISITES=true
+EXTRA_PROVISION_SCRIPT=utils/fix_ubuntu2604_cves_20261203.sh
+```
+
+For direct use:
+
+```bash
+sudo bash utils/fix_ubuntu2604_cves_20261203.sh
+```
+
+The fix includes glibc and OpenSSH updates. Retest SSH, MPI/NCCL, RDMA and the
+normal image sanity suite after Packer's final reboot; a direct invocation does
+not reboot and does not guarantee that running services use the updated libraries.
