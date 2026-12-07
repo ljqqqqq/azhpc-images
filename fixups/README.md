@@ -221,3 +221,44 @@ sudo bash utils/fix_ubuntu2604_cves_20261203.sh
 The fix includes glibc and OpenSSH updates. Retest SSH, MPI/NCCL, RDMA and the
 normal image sanity suite after Packer's final reboot; a direct invocation does
 not reboot and does not guarantee that running services use the updated libraries.
+
+## DCGM and NCCL in-place refresh
+
+`upgrade_ubuntu2604_vr200_dcgm_nccl.sh` upgrades DCGM and NCCL to the exact
+Ubuntu 26.04 arm64 VR200 package versions in `versions.json`. DCGM's split
+packages, including their exact-version dependencies, are upgraded together.
+The current targets are DCGM `1:4.8.0-2` and NCCL `2.32.7-1+cuda13.5`.
+The existing MPI-enabled nccl-tests and RDMA SHARP plugin are retained.
+
+The script refreshes the filtered public CUDA repository and its keyring so
+new DCGM subpackages are visible. It does not import private driver/CUDA
+repositories or invoke the full component installers. It simulates the install
+and rejects removals or package changes outside the selected DCGM/NCCL packages.
+The inherited image must already satisfy their other runtime dependencies.
+
+Original package holds and service-start policy are restored on success or
+failure. After package verification, the script restarts `nvidia-dcgm` and
+updates only the `DCGM` and `NCCL` component records. Reports and package
+inventories are saved under
+`/var/tmp/azhpc-image-evidence/<run-name>/dcgm-nccl-upgrade/`.
+Completed package changes are not rolled back if a later step fails.
+
+For Packer, use:
+
+```text
+REFRESH_MODE=true
+REFRESH_BASE_IMAGE_ID=<previous HPC SIG image version resource ID>
+SKIP_PREREQUISITES=true
+EXTRA_PROVISION_SCRIPT=fixups/upgrade_ubuntu2604_vr200_dcgm_nccl.sh
+```
+
+For direct use:
+
+```bash
+sudo bash fixups/upgrade_ubuntu2604_vr200_dcgm_nccl.sh
+```
+
+Run without active NCCL jobs or DCGM diagnostics. Validate DCGM discovery and
+IB/NVLink NCCL after upgrading. DCGM 4.8 changes diagnostic flags/APIs, policy
+GPU selectors and minimum profiling intervals; review custom clients and
+policies against the [official release notes](https://docs.nvidia.com/datacenter/dcgm/latest/release-notes/changelog.html).
