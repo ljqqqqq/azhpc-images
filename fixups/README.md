@@ -228,17 +228,20 @@ not reboot and does not guarantee that running services use the updated librarie
 Ubuntu 26.04 arm64 VR200 package versions in `versions.json`. DCGM's split
 packages, including their exact-version dependencies, are upgraded together.
 The current targets are DCGM `1:4.8.0-2` and NCCL `2.32.7-1+cuda13.5`.
-The existing MPI-enabled nccl-tests and RDMA SHARP plugin are retained.
+After DCGM, the refresh runs the regular `components/install_nccl.sh` to install
+NCCL and rebuild the RDMA SHARP plugin and MPI-enabled nccl-tests. When the base
+image contains the nccl-tests checkout, it rebuilds that revision in a clean
+build directory.
 
 The script refreshes the filtered public CUDA repository and its keyring so
-new DCGM subpackages are visible. It does not import private driver/CUDA
-repositories or invoke the full component installers. It simulates the install
-and rejects removals or package changes outside the selected DCGM/NCCL packages.
-The inherited image must already satisfy their other runtime dependencies.
+new DCGM subpackages are visible. It checks the APT plan for the selected DCGM
+and NCCL packages before installation. The regular NCCL installer uses the
+image's CUDA and HPC-X toolchain and installs its usual build prerequisites.
 
 Original package holds and service-start policy are restored on success or
 failure. After package verification, the script restarts `nvidia-dcgm` and
-updates only the `DCGM` and `NCCL` component records. Reports and package
+records the installed versions and source revisions. The NCCL installer output
+is saved in `nccl-install.log`. Reports and package
 inventories are saved under
 `/var/tmp/azhpc-image-evidence/<run-name>/dcgm-nccl-upgrade/`.
 Completed package changes are not rolled back if a later step fails.

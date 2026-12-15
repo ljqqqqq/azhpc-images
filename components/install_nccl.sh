@@ -32,7 +32,9 @@ else
     dnf install -y rpm-build rpmdevtools patchelf
 fi
 
-pushd /tmp
+nccl_build_dir=$(mktemp -d)
+trap 'rm -rf -- "$nccl_build_dir"' EXIT
+pushd "$nccl_build_dir"
 if [[ $DISTRIBUTION == "ubuntu26.04" ]]; then
     if [[ "$NCCL_SOURCE" == "private" ]]; then
         NCCL_REPO_FILE=$(jq -r '.repo_file' <<< "$nccl_metadata")
@@ -131,12 +133,17 @@ fi
 # Build the nccl tests
 source /etc/profile.d/modules.sh
 module load mpi/hpcx
-git clone https://github.com/NVIDIA/nccl-tests.git
-pushd nccl-tests
+if [[ ! -d /opt/nccl-tests/.git ]]; then
+    git clone https://github.com/NVIDIA/nccl-tests.git nccl-tests
+    install -d /opt/nccl-tests
+    cp -a nccl-tests/. /opt/nccl-tests/
+fi
+pushd /opt/nccl-tests
+make MPI=1 MPI_HOME="${HPCX_MPI_DIR}" CUDA_HOME=/usr/local/cuda BUILDDIR="$nccl_build_dir/build"
+install -d build
+cp -a --remove-destination "$nccl_build_dir/build/." build/
 write_repo_source_info "NCCL_TESTS" .
-make MPI=1 MPI_HOME=${HPCX_MPI_DIR} CUDA_HOME=/usr/local/cuda
 popd
-mv nccl-tests /opt/.
 module unload mpi/hpcx
 popd
 
@@ -145,7 +152,3 @@ if [[ $DISTRIBUTION == "ubuntu26.04" ]]; then
 else
     write_component_version "NCCL" "$NCCL_VERSION"
 fi
-
-# Remove installation files
-rm -rf /tmp/${TARBALL}
-rm -rf /tmp/nccl-${NCCL_VERSION}

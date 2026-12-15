@@ -19,8 +19,7 @@ export DEBIAN_FRONTEND=noninteractive LC_ALL=C NEEDRESTART_MODE=l
     echo 'Requires Ubuntu 26.04 aarch64 NVIDIA VR200 azure_vm_regular.' >&2; exit 1;
 }
 
-# Avoid set_properties.sh and the full installers: retain the inherited stack,
-# NCCL tests and RDMA SHARP plugin, and update just the selected packages.
+# Use the existing image configuration for the DCGM upgrade and NCCL installer.
 COMPONENT_VERSIONS=$(jq -c . "${TOP_DIR}/versions.json")
 export COMPONENT_VERSIONS
 source "${UTILS_DIR}/utilities.sh"
@@ -108,15 +107,15 @@ dcgm_packages=$(resolve_exact_version_deps "$dcgm_version" \
     "datacenter-gpu-manager-4-cuda${cuda_major}" datacenter-gpu-manager-4-core \
     datacenter-gpu-manager-4-proprietary "datacenter-gpu-manager-4-proprietary-cuda${cuda_major}" \
     datacenter-gpu-manager-4-multinode "datacenter-gpu-manager-4-multinode-cuda${cuda_major}")
-mapfile -t package_args <<< "$dcgm_packages"
-package_args+=("libnccl2=${nccl_version}" "libnccl-dev=${nccl_version}")
+mapfile -t dcgm_args <<< "$dcgm_packages"
+package_args=("${dcgm_args[@]}" "libnccl2=${nccl_version}" "libnccl-dev=${nccl_version}")
 target_packages=()
 for spec in "${package_args[@]}"; do target_packages+=("${spec%%=*}"); done
 prepare_image_settings "${target_packages[@]}"
 
 apt_options=(-o DPkg::Lock::Timeout=600 -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold)
-install_args=(install -y --no-remove --no-install-recommends "${package_args[@]}")
-apt-get "${apt_options[@]}" --simulate "${install_args[@]}" 2>&1 | tee "${report_dir}/plan.log"
+install_args=(install -y --no-remove --no-install-recommends)
+apt-get "${apt_options[@]}" --simulate "${install_args[@]}" "${package_args[@]}" 2>&1 | tee "${report_dir}/plan.log"
 while read -r action package _; do
     [[ "$action" == Inst || "$action" == Remv ]] || continue
     allowed=false
@@ -127,7 +126,8 @@ while read -r action package _; do
 done < "${report_dir}/plan.log"
 
 echo "##[section]VR200 in-place refresh: DCGM ${dcgm_version}, NCCL ${nccl_version}"
-apt-get "${apt_options[@]}" "${install_args[@]}" 2>&1 | tee "${report_dir}/install.log"
+apt-get "${apt_options[@]}" "${install_args[@]}" "${dcgm_args[@]}" 2>&1 | tee "${report_dir}/install.log"
+bash "${COMPONENT_DIR}/install_nccl.sh" 2>&1 | tee "${report_dir}/nccl-install.log"
 for spec in "${package_args[@]}"; do
     package=${spec%%=*}
     [[ $(dpkg-query -W -f='${db:Status-Status}' "$package") == installed &&
@@ -143,6 +143,5 @@ systemctl daemon-reload
 systemctl restart nvidia-dcgm
 systemctl is-active --quiet nvidia-dcgm
 write_component_version DCGM "$dcgm_version"
-write_component_version NCCL "${nccl_version%%+cuda*}"
 dpkg-query -W -f='${binary:Package}\t${Version}\n' | sort > "${report_dir}/packages-after.tsv"
 echo '##[section]DCGM/NCCL upgraded in place. Validate DCGM and IB/NVLink NCCL on the target GPUs.'
