@@ -262,3 +262,41 @@ Run without active NCCL jobs or DCGM diagnostics. Validate DCGM discovery and
 IB/NVLink NCCL after upgrading. DCGM 4.8 changes diagnostic flags/APIs, policy
 GPU selectors and minimum profiling intervals; review custom clients and
 policies against the [official release notes](https://docs.nvidia.com/datacenter/dcgm/latest/release-notes/changelog.html).
+
+## Ubuntu 26.04 arm64 CVE fix-up (2026-12-14)
+
+`utils/fix_ubuntu2604_cves_20261214.sh` follows the earlier CVE fix-up format for
+the supplied scan of resource group `hpc-image-validation-670c40-rg`. It covers
+62 installed-package targets from 20 non-ESM findings, including rsync, rsyslog,
+SQLite, jq, Git, util-linux, OpenSSL, Samba libraries, Perl, Expat, glibc and
+DBus. Ubuntu Pro ESM findings for `python3-pip` and `environment-modules` are
+excluded; success refers only to the non-ESM target list.
+
+The script upgrades only installed targets below their minimum fixed versions
+and verifies every installed target afterwards. Newer installed versions are
+retained, absent targets are not installed, and package removals are forbidden.
+It uses the existing repositories and holds, with no full system upgrade.
+APT may update dependencies required by the requested fixes. As checked on
+2026-12-14, all 62 targets have sufficient public builds in Ubuntu's
+`resolute-security` arm64 indexes. Some current builds are newer than the scan
+minimum; normal APT candidate selection is retained.
+
+For Packer, use:
+
+```text
+REFRESH_MODE=true
+REFRESH_BASE_IMAGE_ID=<previous HPC SIG image version resource ID>
+SKIP_PREREQUISITES=true
+EXTRA_PROVISION_SCRIPT=utils/fix_ubuntu2604_cves_20261214.sh
+```
+
+For direct use:
+
+```bash
+sudo bash utils/fix_ubuntu2604_cves_20261214.sh
+```
+
+These are userspace package fixes. After the final image reboot, validate the
+updated libraries/services and rerun the normal image sanity suite, including
+MPI/NCCL, RDMA and the NVSHMEM ring check. A direct invocation does not reboot
+or guarantee that running processes have reloaded the updated libraries.
