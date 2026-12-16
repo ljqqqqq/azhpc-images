@@ -472,11 +472,11 @@
                     }
                 },
                 "driver": {
-                    "version": "580.167.08",
+                    "version": "580.196.11",
                     "major_version": "580"
                 },
                 "imex": {
-                    "version": "580.167.08-1"
+                    "version": "580.196.11-1"
                 }
             }
         },
